@@ -406,6 +406,11 @@ struct ContentView: View {
                         ForEach(vm.cdromDrives) { cd in
                             Section("CD/DVD (\(cd.target)): \(cd.mediaLabel)") {
                                 Button {
+                                    store.installGuestTools(for: vm, target: cd.target)
+                                } label: {
+                                    Label("Install Guest Tools…", systemImage: "opticaldisc")
+                                }
+                                Button {
                                     store.pickAndMountLocalISO(for: vm, target: cd.target)
                                 } label: {
                                     Label("Choose ISO from This Mac…", systemImage: "folder")

@@ -16,6 +16,8 @@ from xml.etree import ElementTree as ET
 POOL = "default"
 DEFAULT_POOL_PATH = "/var/lib/libvirt/images"
 ICON_NAMESPACE = "urn:virtharbor:icon"
+GUEST_NAMESPACE = "urn:virtharbor:guest"
+OSINFO_NAMESPACE = "http://libosinfo.org/xmlns/libvirt/domain/1.0"
 UNITS = {
     "bytes": 1, "b": 1,
     "kib": 1024, "k": 1024, "kb": 1000,
@@ -121,6 +123,7 @@ def parse_domain_summary(ident, state, autostart_ids):
     root = ET.fromstring(xml)
     name = root.findtext("name") or vir("domname", ident)
     desc = (root.findtext("description") or "").strip()
+    os_info = root.find(f"./metadata/{{{OSINFO_NAMESPACE}}}libosinfo/{{{OSINFO_NAMESPACE}}}os")
     vcpu_text = root.findtext("vcpu") or "1"
     vcpus = int(vcpu_text.strip()) if vcpu_text.strip().isdigit() else 1
     memory_mib = parse_memory_mib(root)
@@ -207,6 +210,8 @@ def parse_domain_summary(ident, state, autostart_ids):
         state=state,
         description=desc,
         iconOverride=root.findtext(f"./metadata/{{{ICON_NAMESPACE}}}icon") or None,
+        guestKind=root.findtext(f"./metadata/{{{GUEST_NAMESPACE}}}os") or None,
+        osInfoID=os_info.get("id") if os_info is not None else None,
         vcpus=vcpus,
         memoryMiB=memory_mib,
         arch=arch,
@@ -499,6 +504,7 @@ def create(spec):
         root = ET.Element("domain", type="kvm")
         tag(root, "name").text = name
         tag(root, "uuid").text = key
+        tag(tag(root, "metadata"), f"{{{GUEST_NAMESPACE}}}os").text = os_kind
         tag(root, "memory", unit="MiB").text = memory
         tag(root, "vcpu").text = cpu
 
@@ -663,7 +669,15 @@ def cdrom_change(ident, target, source_path=None):
         # Resolve pool volume name to absolute path if needed
         if not source_path.startswith("/"):
             source_path = vir("vol-path", source_path, "--pool", ensure_storage_pool())
-        vir("change-media", ident, target, source_path, "--insert", "--force", *flags)
+        vir("change-media", ident, target, source_path, "--update", "--force", *flags)
+
+
+def guest_os(ident):
+    response = vir("qemu-agent-command", ident, '{"execute":"guest-get-osinfo"}', "--timeout", "2", check=False)
+    if not response:
+        return None
+    info = json.loads(response).get("return", {})
+    return " ".join(info.get(key, "") for key in ("id", "name", "id-like")) or None
 
 
 def disk_add(ident, size_gib, bus="virtio"):
@@ -824,6 +838,10 @@ def run(op, args):
         return endpoint(args[0])
     if op == "isos":
         return list_isos()
+    if op == "guest_os":
+        return guest_os(args[0])
+    if op == "iso_upload":
+        return upload_iso_volume(args[0], args[1])
     if op == "cdrom_eject":
         cdrom_change(args[0], args[1], None)
         return None

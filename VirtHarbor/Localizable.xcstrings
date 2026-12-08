@@ -338,6 +338,16 @@
     "clean-install" : {
       "shouldTranslate" : false
     },
+    "Choose the Guest Operating System" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите гостевую ОС"
+          }
+        }
+      }
+    },
     "Clear" : {
       "localizations" : {
         "ru" : {
@@ -622,6 +632,26 @@
         }
       }
     },
+    "Could not create the Guest Tools ISO." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось создать ISO гостевых инструментов."
+          }
+        }
+      }
+    },
+    "Could not download the Windows Guest Tools ISO." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось скачать ISO гостевых инструментов Windows."
+          }
+        }
+      }
+    },
     "Crashed" : {
       "localizations" : {
         "ru" : {
@@ -868,6 +898,36 @@
         }
       }
     },
+    "Download Windows Guest Tools?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать гостевые инструменты Windows?"
+          }
+        }
+      }
+    },
+    "Download and Mount" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать и подключить"
+          }
+        }
+      }
+    },
+    "Downloading Windows Guest Tools…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачивание гостевых инструментов Windows…"
+          }
+        }
+      }
+    },
     "Drives" : {
       "localizations" : {
         "ru" : {
@@ -1084,6 +1144,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Информация"
+          }
+        }
+      }
+    },
+    "Install Guest Tools…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установить гостевые инструменты…"
           }
         }
       }
@@ -1590,6 +1660,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Питание"
+          }
+        }
+      }
+    },
+    "Preparing Guest Tools…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка гостевых инструментов…"
           }
         }
       }
@@ -2250,6 +2330,16 @@
         }
       }
     },
+    "The downloaded Guest Tools ISO failed verification." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачанный ISO гостевых инструментов не прошёл проверку."
+          }
+        }
+      }
+    },
     "The host could not load the EGL library for OpenGL.\n\n%@" : {
       "localizations" : {
         "ru" : {
@@ -2470,6 +2560,16 @@
         }
       }
     },
+    "Uploading Guest Tools…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправка гостевых инструментов на хост…"
+          }
+        }
+      }
+    },
     "Uploading ISO…" : {
       "localizations" : {
         "ru" : {
@@ -2524,6 +2624,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "VirtHarbor подключается в фоновом режиме по SSH-ключу."
+          }
+        }
+      }
+    },
+    "VirtHarbor will download the ISO (127 MB) from UTM and mount it in the selected drive." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VirtHarbor скачает ISO (127 МБ) из проекта UTM и подключит его к выбранному дисководу."
           }
         }
       }

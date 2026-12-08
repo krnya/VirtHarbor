@@ -50,3 +50,23 @@ class ExistingPoolTests(unittest.TestCase):
         with patch.object(host, "vir", self.vir):
             host.list_isos()
         self.assertIn(("vol-list", "images", "--details"), self.commands)
+
+    def test_change_media_replaces_the_current_disk(self):
+        with patch.object(host, "vir", return_value="running") as vir:
+            host.cdrom_change("guest", "sdb", "/var/lib/libvirt/images/tools.iso")
+        vir.assert_called_with(
+            "change-media", "guest", "sdb", "/var/lib/libvirt/images/tools.iso",
+            "--update", "--force", "--live", "--config",
+        )
+
+    def test_inventory_reads_guest_metadata(self):
+        xml = f"""<domain><name>Guest</name><metadata>
+            <guest:os xmlns:guest="{host.GUEST_NAMESPACE}">linux</guest:os>
+            <info:libosinfo xmlns:info="{host.OSINFO_NAMESPACE}">
+                <info:os id="http://debian.org/debian/13"/>
+            </info:libosinfo>
+        </metadata></domain>"""
+        with patch.object(host, "vir", return_value=xml):
+            machine = host.parse_domain_summary("guest", "running", set())
+        self.assertEqual(machine["guestKind"], "linux")
+        self.assertEqual(machine["osInfoID"], "http://debian.org/debian/13")

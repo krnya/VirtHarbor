@@ -157,6 +157,8 @@ struct Machine: Identifiable, Codable, Hashable, Sendable {
     }
 
     var iconOverride: String? = nil
+    var guestKind: String? = nil
+    var osInfoID: String? = nil
 
     var osHint: GuestOSHint {
         iconOverride.flatMap(GuestOSHint.init(rawValue:)) ?? GuestOSHint.infer(from: name, description: description)

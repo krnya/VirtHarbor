@@ -349,6 +349,67 @@ final class HarborStore: ObservableObject {
         }
     }
 
+    func installGuestTools(for vm: Machine, target: String) {
+        perform("Preparing Guest Tools…") { [weak self] in
+            guard let self else { return }
+            let reportedOS: String? = try? await connection.call("guest_os", [vm.id])
+            guard let tools = GuestTools.detect(for: vm, reportedOS: reportedOS) ?? chooseGuestTools() else {
+                return
+            }
+
+            let cacheKey = "guestToolsISO/\(connection.user)@\(connection.host):\(connection.port)/\(tools.filename)"
+            let images: [HostISO] = try await connection.call("isos")
+            hostISOs = images
+            let volume: String
+            if let cached = defaults.string(forKey: cacheKey), images.contains(where: { $0.name == cached }) {
+                volume = cached
+            } else {
+                if tools == .windows, !FileManager.default.fileExists(atPath: tools.cachedImage.path) {
+                    guard confirmGuestToolsDownload() else { return }
+                    busyMessage = "Downloading Windows Guest Tools…"
+                }
+                let image = tools.cachedImage
+                try await tools.prepareImage(at: image)
+                guard let bytes = try image.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes > 0 else {
+                    throw HarborError(String(localized: "Choose a non-empty ISO file."))
+                }
+                busyMessage = "Uploading Guest Tools…"
+                uploadProgress = 0
+                defer { uploadProgress = nil }
+                volume = try await connection.call("iso_upload", [tools.filename, String(bytes)], input: image) { fraction in
+                    Task { @MainActor in
+                        if self.uploadProgress != nil { self.uploadProgress = fraction }
+                    }
+                }
+                defaults.set(volume, forKey: cacheKey)
+                await refreshISOs()
+            }
+
+            busyMessage = "Mounting image…"
+            let _: String? = try await connection.call("cdrom_insert", [vm.id, target, volume])
+            try await refresh()
+        }
+    }
+
+    private func chooseGuestTools() -> GuestTools? {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Choose the Guest Operating System")
+        for tools in GuestTools.allCases { alert.addButton(withTitle: tools.title) }
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        let choices = GuestTools.allCases
+        return choices.indices.contains(index) ? choices[index] : nil
+    }
+
+    private func confirmGuestToolsDownload() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Download Windows Guest Tools?")
+        alert.informativeText = String(localized: "VirtHarbor will download the ISO (127 MB) from UTM and mount it in the selected drive.")
+        alert.addButton(withTitle: String(localized: "Download and Mount"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     func uploadAndInsertISO(_ vm: Machine, target: String, fileURL: URL) {
         uploadProgress = 0
         perform("Uploading ISO…") { [weak self] in
