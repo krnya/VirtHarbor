@@ -197,9 +197,14 @@ private struct Framebuffer: NSViewRepresentable {
 }
 
 private final class ConsoleHostView: NSView, NSWindowDelegate {
+    private enum FullscreenTransition { case entering, exiting }
+
     private let content: NSView
     private let pointer: ConsolePointerCapture
     private var fullscreenWindow: NSWindow?
+    private weak var sourceWindow: NSWindow?
+    private var fullscreenTransition: FullscreenTransition?
+    private var fullscreenTeardown: Task<Void, Never>?
     private weak var fullscreenControls: NSStackView?
     private weak var fullscreenHint: NSTextField?
     private var showingIntro = false
@@ -247,6 +252,8 @@ private final class ConsoleHostView: NSView, NSWindowDelegate {
         target.isReleasedWhenClosed = false
         target.delegate = self
         fullscreenWindow = target
+        sourceWindow = source
+        fullscreenTransition = .entering
         content.removeFromSuperview()
         let surface = NSView(frame: NSRect(origin: .zero, size: frame.size))
         target.contentView = surface
@@ -300,11 +307,18 @@ private final class ConsoleHostView: NSView, NSWindowDelegate {
     }
 
     @objc private func exitFullscreen() {
+        guard fullscreenTransition == nil, let target = fullscreenWindow else { return }
         pointer.releaseCapture()
-        fullscreenWindow?.toggleFullScreen(nil)
+        fullscreenTransition = .exiting
+        target.toggleFullScreen(nil)
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
+        fullscreenTransition = nil
+        if fullscreenTeardown != nil {
+            DispatchQueue.main.async { [weak self] in self?.exitFullscreen() }
+            return
+        }
         refreshConsoleViewAfterResize(content)
         introTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -314,31 +328,53 @@ private final class ConsoleHostView: NSView, NSWindowDelegate {
         }
     }
     func windowDidResize(_ notification: Notification) { refreshConsoleViewAfterResize(content) }
+    func windowWillExitFullScreen(_ notification: Notification) { fullscreenTransition = .exiting }
     func windowDidExitFullScreen(_ notification: Notification) { restoreDisplay() }
     func windowDidFailToEnterFullScreen(_ window: NSWindow) { restoreDisplay() }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        fullscreenTransition = nil
+        if fullscreenTeardown != nil { restoreDisplay() }
+    }
     func windowShouldClose(_ sender: NSWindow) -> Bool { restoreDisplay(); return false }
 
     private func restoreDisplay() {
         guard let target = fullscreenWindow else { return }
+        let isTearingDown = fullscreenTeardown != nil
+        fullscreenTeardown?.cancel()
+        fullscreenTeardown = nil
         clearFullscreenControls()
         pointer.releaseCapture()
         fullscreenWindow = nil
+        fullscreenTransition = nil
         target.delegate = nil
         target.contentView = nil
         target.close()
+        let source = sourceWindow
+        sourceWindow = nil
+        if source?.isVisible == true { source?.makeKeyAndOrderFront(nil) }
+        guard !isTearingDown else { return }
         addSubview(content)
         content.frame = bounds
-        window?.makeKeyAndOrderFront(nil)
-        window?.makeFirstResponder(content)
+        source?.makeFirstResponder(content)
         refreshConsoleViewAfterResize(content)
     }
 
     func tearDown() {
         clearFullscreenControls()
         pointer.stop()
-        fullscreenWindow?.delegate = nil
-        fullscreenWindow?.close()
-        fullscreenWindow = nil
+        guard let target = fullscreenWindow, fullscreenTeardown == nil else { return }
+        // Keep the delegate alive after SwiftUI dismantles the view. Close even
+        // if AppKit fails to deliver a transition callback.
+        fullscreenTeardown = Task { [self] in
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { restoreDisplay() }
+        }
+        guard fullscreenTransition == nil else { return }
+        if target.styleMask.contains(.fullScreen) {
+            exitFullscreen()
+        } else {
+            restoreDisplay()
+        }
     }
 
     private func clearFullscreenControls() {
