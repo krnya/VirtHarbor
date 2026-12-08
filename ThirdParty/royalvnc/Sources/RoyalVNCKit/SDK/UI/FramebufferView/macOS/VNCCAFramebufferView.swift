@@ -130,7 +130,18 @@ public final class VNCCAFramebufferView: NSView, VNCFramebufferView {
 	}
 	
 	public override func viewDidMoveToWindow() {
+		NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+		if let window {
+			NotificationCenter.default.addObserver(self, selector: #selector(releaseModifiers),
+				name: NSWindow.didResignKeyNotification, object: window)
+		}
 		addDisplayLink()
+	}
+
+	@objc private func releaseModifiers() {
+		let releases = KeyboardModifiers(currentFlags: [], lastFlags: lastModifierFlags)
+		lastModifierFlags = []
+		for event in releases.events { handleKey(event: event) }
 	}
 	
 	func removeDisplayLink() {
@@ -188,6 +199,7 @@ public final class VNCCAFramebufferView: NSView, VNCFramebufferView {
     }
     
 	public override func resignFirstResponder() -> Bool {
+        releaseModifiers()
         deregisterHotKeys()
         
         return true

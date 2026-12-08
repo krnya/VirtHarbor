@@ -168,6 +168,17 @@ public final class SpiceDisplayView: NSView {
         }
         guard SpiceKeymap.modifierKeyCodes.contains(kc) else { return }
 
+        // A release can be the first event after the console regains focus.
+        if kc == 0x37 || kc == 0x36 {
+            let sideMask = kc == 0x37 ? NX_DEVICELCMDKEYMASK : NX_DEVICERCMDKEYMASK
+            let down = event.modifierFlags.rawValue & UInt(sideMask) != 0
+            if down != pressedModifiers.contains(kc) {
+                if down { pressedModifiers.insert(kc) } else { pressedModifiers.remove(kc) }
+                session?.sendKey(scancode: sc, down: down)
+            }
+            return
+        }
+
         // Toggle press/release per keycode — robust regardless of which flag bits
         // the event carries.
         if pressedModifiers.remove(kc) != nil {

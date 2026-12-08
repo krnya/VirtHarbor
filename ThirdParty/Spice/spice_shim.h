@@ -63,8 +63,8 @@ void vmm_spice_session_start(VMMSpiceSession *s);
 void vmm_spice_session_stop(VMMSpiceSession *s);
 
 /* Input — safe to call from any thread; marshalled onto the session thread.
-   `scancode` is a PC XT (set 1) scancode; extended keys use 0xE0 in the high
-   byte (e.g. 0xE048 for Up). `button_mask` is a SPICE button mask. */
+   `scancode` uses spice-gtk's PC XT encoding (e.g. 0x148 for extended Up).
+   `button_mask` is a SPICE button mask. */
 void vmm_spice_key(VMMSpiceSession *s, uint32_t scancode, int down);
 void vmm_spice_mouse_motion_abs(VMMSpiceSession *s, int x, int y, int button_mask);
 void vmm_spice_mouse_button(VMMSpiceSession *s, int button, int button_mask, int down);

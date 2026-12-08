@@ -2,10 +2,12 @@ import Foundation
 
 /// Maps macOS virtual keycodes (`NSEvent.keyCode`, the kVK_* constants) to PC XT
 /// set-1 scancodes that the SPICE inputs channel expects. Extended keys are
-/// encoded with 0xE0 in the high byte (e.g. 0xE048 = Up arrow); the shim splits
-/// them into the 0xE0 prefix + low byte.
+/// listed with their XT prefix; spice-gtk expects bit 8 instead of that prefix.
 enum SpiceKeymap {
-    static func scancode(forMacKeyCode keyCode: UInt16) -> UInt32? { table[keyCode] }
+    static func scancode(forMacKeyCode keyCode: UInt16) -> UInt32? {
+        guard let xt = table[keyCode] else { return nil }
+        return xt >> 8 == 0xE0 ? 0x100 | (xt & 0xFF) : xt
+    }
 
     /// macOS modifier keycode → the bit in `NSEvent.ModifierFlags.rawValue`-ish
     /// sense isn't used; instead we just need the scancode, which `table` covers.

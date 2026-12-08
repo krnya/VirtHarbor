@@ -17,7 +17,7 @@ final class ConsolePointerCapture: NSObject {
     func start() {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown,
             .otherMouseDown, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
-            .mouseEntered, .mouseExited, .cursorUpdate, .flagsChanged, .keyDown]) { [weak self] event in
+            .mouseEntered, .mouseExited, .cursorUpdate, .flagsChanged, .keyDown, .keyUp]) { [weak self] event in
                 guard let self else { return event }
                 return self.handle(event)
             }
@@ -65,12 +65,24 @@ final class ConsolePointerCapture: NSObject {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if event.type == .flagsChanged {
             if flags.contains([.control, .option]) { releaseCapture() }
+            if window.firstResponder === display, event.keyCode == 0x37 || event.keyCode == 0x36 {
+                display.flagsChanged(with: event)
+                return nil
+            }
             return event // Deliver matching modifier-up events to the guest.
         }
-        if event.type == .keyDown {
+        if event.type == .keyDown || event.type == .keyUp {
             if window.styleMask.contains(.fullScreen), flags.contains([.command, .control]), event.keyCode == 3 {
-                releaseCapture()
-                window.toggleFullScreen(nil)
+                if event.type == .keyDown && !event.isARepeat {
+                    releaseCapture()
+                    window.toggleFullScreen(nil)
+                }
+                return nil
+            }
+            // Route Command chords before AppKit resolves menu key equivalents.
+            if window.firstResponder === display, flags.contains(.command) {
+                if event.type == .keyDown { display.keyDown(with: event) }
+                else { display.keyUp(with: event) }
                 return nil
             }
             return event

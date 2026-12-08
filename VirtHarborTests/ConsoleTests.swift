@@ -4,6 +4,11 @@ import Testing
 @testable import VirtHarbor
 
 struct ConsoleTests {
+    @Test func commandUsesSpiceExtendedWindowsScancodes() {
+        #expect(SpiceKeymap.scancode(forMacKeyCode: 0x37) == 0x15B)
+        #expect(SpiceKeymap.scancode(forMacKeyCode: 0x36) == 0x15C)
+    }
+
     @MainActor @Test
     func spiceInputRectMatchesAspectFitAtBothZoomLevels() {
         let view = SpiceDisplayView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
