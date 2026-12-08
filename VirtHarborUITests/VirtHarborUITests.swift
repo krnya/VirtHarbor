@@ -1,43 +1,70 @@
-//
-//  VirtHarborUITests.swift
-//  VirtHarborUITests
-//
-//  Created by k on 07.12.2026.
-//
-
 import XCTest
 
 final class VirtHarborUITests: XCTestCase {
-
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
-        continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+    @MainActor
+    func testConnectFormInEnglish() {
+        checkConnectForm(
+            language: "en", locale: "en_US",
+            heading: "Connect to a QEMU Host", connectLabel: "Connect", cancelLabel: "Cancel"
+        )
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    func testConnectFormInRussian() {
+        checkConnectForm(
+            language: "ru", locale: "ru_RU",
+            heading: "Подключить хост QEMU", connectLabel: "Подключиться", cancelLabel: "Отмена"
+        )
+    }
+
+    @MainActor
+    private func checkConnectForm(
+        language: String, locale: String, heading: String, connectLabel: String, cancelLabel: String
+    ) {
         let app = XCUIApplication()
+        app.launchArguments = ["-sshHostProfiles", "", "-sshProfile", "", "-AppleLanguages", "(\(language))", "-AppleLocale", locale]
         app.launch()
+        let openForm = app.buttons["connectHost"]
+        XCTAssertTrue(openForm.waitForExistence(timeout: 5))
+        XCTAssertEqual(openForm.label, connectLabel)
+        openForm.click()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+        let host = app.textFields["sshHost"]
+        XCTAssertTrue(host.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[heading].exists)
+        let connect = app.buttons["submitForm"]
+        XCTAssertEqual(connect.label, connectLabel)
+        XCTAssertFalse(connect.isEnabled)
+
+        let cancel = app.buttons["cancelConnection"]
+        XCTAssertEqual(cancel.label, cancelLabel)
+        cancel.click()
+        XCTAssertTrue(host.waitForNonExistence(timeout: 4))
     }
 
     @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+    func testConsoleInLibrary() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let host = env["HARBOR_TEST_SSH_HOST"], let name = env["HARBOR_TEST_DOMAIN"] else {
+            throw XCTSkip("Set an SSH profile and a running test domain.")
+        }
+        let profile = ["host": host, "user": env["HARBOR_TEST_SSH_USER"] ?? "", "port": ""]
+        let bytes = try JSONEncoder().encode(profile)
+        let app = XCUIApplication()
+        let hex = bytes.map { String(format: "%02x", $0) }.joined()
+        app.launchArguments = ["-sshHostProfiles", "", "-sshProfile", "<" + hex + ">"]
+        app.launch()
+        let library = app.windows.firstMatch
+        let machine = library.staticTexts[name].firstMatch
+        XCTAssertTrue(machine.waitForExistence(timeout: 20))
+        machine.click()
+        for _ in 0..<2 {
+            library.buttons["heroPlayButton"].click()
+            let display = library.descendants(matching: .any)["guestFramebuffer"].firstMatch
+            XCTAssertTrue(display.waitForExistence(timeout: 15))
+            XCTAssertEqual(app.windows.count, 1)
+            library.buttons["showVMDetails"].click()
+            XCTAssertTrue(library.buttons["heroPlayButton"].waitForExistence(timeout: 5))
         }
     }
 }

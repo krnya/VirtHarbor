@@ -1,32 +1,72 @@
-//
-//  VirtHarborApp.swift
-//  VirtHarbor
-//
-//  Created by k on 07.12.2026.
-//
-
 import SwiftUI
-import SwiftData
 
 @main
 struct VirtHarborApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    @StateObject private var store = HarborStore()
 
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        Window("VirtHarbor", id: "library") {
+            ContentView(store: store)
         }
-        .modelContainer(sharedModelContainer)
+        .defaultSize(width: 1040, height: 660)
+        .windowToolbarStyle(.unified)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Virtual Machine…") {
+                    store.showWizard = true
+                }
+                .keyboardShortcut("n", modifiers: .command)
+                .disabled(!store.online)
+            }
+
+            CommandMenu("Virtual Machine") {
+                if let vm = store.selectedMachine {
+                    Button(vm.running ? "Open Display" : vm.paused ? "Resume" : "Start") {
+                        store.openOrStart(vm)
+                    }
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(!store.online)
+
+                    if vm.running {
+                        Button("Pause") { store.pause(vm) }
+                            .keyboardShortcut("p", modifiers: .command)
+                            .disabled(!store.online)
+
+                        Button("Restart") { store.reboot(vm) }
+                            .disabled(!store.online)
+
+                        Button("Shut Down") { store.shutdown(vm) }
+                            .disabled(!store.online)
+
+                        Divider()
+
+                        Button("Force Shut Down") { store.forceStop(vm) }
+                            .disabled(!store.online)
+                    }
+
+                    Divider()
+
+                    Button("Settings…") {
+                        store.editingMachineID = vm.id
+                    }
+                    .keyboardShortcut("e", modifiers: .command)
+                    .disabled(!store.online)
+                } else {
+                    Text("No Virtual Machine Selected")
+                }
+
+                Divider()
+
+                Button("Refresh List") {
+                    store.perform("Refreshing…") { try await store.refresh() }
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(!store.connection.valid)
+            }
+        }
+
+        Settings {
+            HostPreferencesView(store: store)
+        }
     }
 }
