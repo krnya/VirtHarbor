@@ -4,10 +4,33 @@
 <dict>
 	<key>SchemeUserState</key>
 	<dict>
+		<key>VirtHarbor Release.xcscheme_^#shared#^_</key>
+		<dict>
+			<key>orderHint</key>
+			<integer>2</integer>
+		</dict>
 		<key>VirtHarbor.xcscheme_^#shared#^_</key>
 		<dict>
 			<key>orderHint</key>
-			<integer>0</integer>
+			<integer>1</integer>
+		</dict>
+	</dict>
+	<key>SuppressBuildableAutocreation</key>
+	<dict>
+		<key>0AAAA18D30C6EF4900C4FD53</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
+		<key>0AAAA19C30C6EF4C00C4FD53</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
+		<key>0AAAA1A630C6EF4C00C4FD53</key>
+		<dict>
+			<key>primary</key>
+			<true/>
 		</dict>
 	</dict>
 </dict>

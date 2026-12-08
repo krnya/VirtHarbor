@@ -1,0 +1,167 @@
+name: CI and Release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  intel-spice:
+    name: Build Intel SPICE libraries
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@v5
+        id: spice-cache
+        with:
+          path: ThirdParty/Spice/x86_64
+          key: spice-macos26-x86_64-${{ hashFiles('Scripts/build-spice.sh', 'Scripts/prepare-spice.py', 'ThirdParty/Spice/spice_shim.*') }}
+
+      - uses: actions/setup-python@v6
+        if: steps.spice-cache.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.13'
+
+      - name: Build SPICE libraries
+        if: steps.spice-cache.outputs.cache-hit != 'true'
+        run: |
+          test "$(uname -m)" = x86_64
+          bash Scripts/build-spice.sh
+
+      - name: Archive SPICE libraries
+        run: tar -czf "$RUNNER_TEMP/spice-runtime.tar.gz" -C ThirdParty/Spice x86_64
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: spice-x86_64
+          path: ${{ runner.temp }}/spice-runtime.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          overwrite: true
+
+  build:
+    name: Build ${{ matrix.arch }}
+    needs: intel-spice
+    runs-on: xcode-27
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - uses: actions/download-artifact@v7
+        if: matrix.arch == 'x86_64'
+        with:
+          name: spice-x86_64
+          path: ${{ runner.temp }}
+
+      - name: Restore Intel SPICE libraries
+        if: matrix.arch == 'x86_64'
+        run: tar -xzf "$RUNNER_TEMP/spice-runtime.tar.gz" -C ThirdParty/Spice
+
+      - name: Check host helper syntax
+        if: matrix.arch == 'arm64'
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/python-cache
+        run: python3 -m py_compile VirtHarbor/host.py
+
+      - name: Run unit and UI tests
+        if: matrix.arch == 'arm64'
+        run: |
+          xcodebuild test -quiet -project VirtHarbor.xcodeproj -scheme VirtHarbor \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" -resultBundlePath "$RUNNER_TEMP/Tests.xcresult" \
+            -parallel-testing-enabled NO CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() && matrix.arch == 'arm64' }}
+        with:
+          name: test-results
+          path: ${{ runner.temp }}/Tests.xcresult
+          retention-days: 14
+          overwrite: true
+
+      - name: Build Release app
+        run: |
+          settings=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            settings+=("MARKETING_VERSION=${GITHUB_REF_NAME#v}")
+          fi
+          xcodebuild build -quiet -project VirtHarbor.xcodeproj -scheme 'VirtHarbor Release' \
+            -configuration Release -destination 'generic/platform=macOS' ARCHS="$ARCH" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            "${settings[@]}"
+
+      - name: Package disk image
+        run: |
+          bash Scripts/package-dmg.sh "$RUNNER_TEMP/DerivedData/Build/Products/Release/VirtHarbor.app" \
+            "$ARCH" "dist/VirtHarbor-$ARCH.dmg"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dmg-${{ matrix.arch }}
+          path: dist/VirtHarbor-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Publish GitHub release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: dmg-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish both disk images and checksums
+        working-directory: dist
+        run: |
+          tag=$GITHUB_REF_NAME
+          images=(VirtHarbor-arm64.dmg VirtHarbor-x86_64.dmg)
+          sha256sum "${images[@]}" > SHA256SUMS.txt
+
+          if status=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ $status == false ]]; then
+              echo "Release $tag has already been published."
+              exit 0
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --title "VirtHarbor $tag" --generate-notes
+          fi
+
+          gh release upload "$tag" "${images[@]}" SHA256SUMS.txt --clobber
+          gh release edit "$tag" --draft=false
