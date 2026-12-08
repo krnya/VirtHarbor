@@ -11,6 +11,27 @@ public final class SpiceDisplayView: NSView {
     private var buttonMask: Int32 = 0
     private var pressedModifiers: Set<UInt16> = []
     private var trackingAreaRef: NSTrackingArea?
+    private let invisibleCursor = NSCursor(image: NSImage(size: NSSize(width: 1, height: 1)), hotSpot: .zero)
+    private var cursors: [Int32: NSCursor] = [:]
+    var guestCursor: NSCursor { cursors[cursorChannel] ?? invisibleCursor }
+    var cursorChannel: Int32 = 0 { didSet { window?.invalidateCursorRects(for: self) } }
+
+    func setCursor(channel: Int32, width: Int, height: Int, hotspot: CGPoint, rgba: Data?) {
+        var cursor = invisibleCursor
+        if let rgba, let provider = CGDataProvider(data: rgba as CFData),
+           let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                               bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) {
+            cursor = NSCursor(image: NSImage(cgImage: image, size: NSSize(width: width, height: height)), hotSpot: hotspot)
+        }
+        cursors[channel] = cursor
+        window?.invalidateCursorRects(for: self)
+    }
+
+    public override func resetCursorRects() {
+        addCursorRect(imageRect.intersection(visibleRect), cursor: guestCursor)
+    }
 
     public override var isFlipped: Bool { true }
     public override var acceptsFirstResponder: Bool { true }
@@ -22,6 +43,7 @@ public final class SpiceDisplayView: NSView {
 
     func primaryChanged(width: Int, height: Int) {
         fbWidth = width; fbHeight = height
+        window?.invalidateCursorRects(for: self)
         refreshDisplay()
     }
 

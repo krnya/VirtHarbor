@@ -47,6 +47,8 @@ typedef struct {
     void (*monitors_changed)(void *ctx, const VMMMonitorInfo *monitors, int count);
     /* Guest is pushing GL scanout frames (no standard framebuffer). Runner thread. */
     void (*gl_scanout_active)(void *ctx, int active);
+    void (*cursor_shape)(void *ctx, int channel, int width, int height,
+                         int hot_x, int hot_y, const uint8_t *rgba);
 } VMMSpiceCallbacks;
 
 /* Create a session for host:port (typically 127.0.0.1:<tunnel port>). */

@@ -430,6 +430,19 @@ static void free_notify(gpointer data) {
 
 /* ---- session channel discovery ---- */
 
+static void on_cursor_set(SpiceChannel *channel, gint width, gint height,
+                          gint x, gint y, gpointer rgba, gpointer data) {
+    VMMSpiceSession *s = data;
+    int id = 0;
+    g_object_get(channel, "channel-id", &id, NULL);
+    if (s->cb.cursor_shape)
+        s->cb.cursor_shape(s->cb.ctx, id, width, height, x, y, rgba);
+}
+
+static void on_cursor_hide(SpiceChannel *channel, gpointer data) {
+    on_cursor_set(channel, 0, 0, 0, 0, NULL, data);
+}
+
 static void on_channel_new(SpiceSession *session, SpiceChannel *channel,
                            gpointer user_data) {
     (void)session;
@@ -468,6 +481,11 @@ static void on_channel_new(SpiceSession *session, SpiceChannel *channel,
         rebuild_monitor_list(s);
         apply_active_monitor(s);
         notify_monitors_changed(s);
+    } else if (type == SPICE_CHANNEL_CURSOR) {
+        g_signal_connect(channel, "cursor-set", G_CALLBACK(on_cursor_set), s);
+        g_signal_connect(channel, "cursor-hide", G_CALLBACK(on_cursor_hide), s);
+        g_signal_connect(channel, "cursor-reset", G_CALLBACK(on_cursor_hide), s);
+        spice_channel_connect(channel);
     } else if (type == SPICE_CHANNEL_INPUTS) {
         s->inputs = SPICE_INPUTS_CHANNEL(channel);
         spice_channel_connect(channel);

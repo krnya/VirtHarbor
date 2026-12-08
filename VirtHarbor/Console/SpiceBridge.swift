@@ -113,6 +113,17 @@ let spicePrimaryDestroy: @convention(c) (UnsafeMutableRawPointer?) -> Void = { c
     spiceBridge(ctx)?.primaryDestroy()
 }
 
+let spiceCursorShape: @convention(c) (
+    UnsafeMutableRawPointer?, Int32, Int32, Int32, Int32, Int32, UnsafePointer<UInt8>?) -> Void = {
+    ctx, channel, width, height, x, y, rgba in
+    guard let bridge = spiceBridge(ctx), (0...1024).contains(width), (0...1024).contains(height) else { return }
+    let bytes = rgba.map { Data(bytes: $0, count: Int(width * height * 4)) }
+    DispatchQueue.main.async { [weak bridge] in
+        bridge?.view?.setCursor(channel: channel, width: Int(width), height: Int(height),
+                                hotspot: CGPoint(x: Int(x), y: Int(y)), rgba: bytes)
+    }
+}
+
 let spiceInvalidate: @convention(c) (
     UnsafeMutableRawPointer?, Int32, Int32, Int32, Int32) -> Void = { ctx, _, y, _, h in
     spiceBridge(ctx)?.invalidate(y: Int(y), height: Int(h))

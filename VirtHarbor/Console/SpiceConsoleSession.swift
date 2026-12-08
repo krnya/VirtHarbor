@@ -105,6 +105,7 @@ public final class SpiceConsoleSession: ObservableObject {
         var cb = VMMSpiceCallbacks()
         cb.ctx = Unmanaged.passUnretained(bridge).toOpaque()
         cb.primary_create = spicePrimaryCreate
+        cb.cursor_shape = spiceCursorShape
         cb.primary_destroy = spicePrimaryDestroy
         cb.invalidate = spiceInvalidate
         cb.state = spiceState
@@ -200,12 +201,14 @@ public final class SpiceConsoleSession: ObservableObject {
             return
         }
         selectedMonitorID = list.first?.id
+        (displayView as? SpiceDisplayView)?.cursorChannel = Int32(list.first?.channelId ?? 0)
     }
 
     public func selectMonitor(channelId: Int, monitorId: Int) {
         guard let handle else { return }
         let key = "\(channelId)-\(monitorId)"
         selectedMonitorID = key
+        (displayView as? SpiceDisplayView)?.cursorChannel = Int32(channelId)
         vmm_spice_select_monitor(handle, Int32(channelId), Int32(monitorId))
     }
 
