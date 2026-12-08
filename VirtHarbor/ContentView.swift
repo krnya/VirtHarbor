@@ -7,6 +7,8 @@ struct ContentView: View {
 
     @State private var searchText = ""
     @State private var clipboardSharing = true
+    @State private var fullscreenRequest = 0
+    @State private var displayReady = false
     @State private var spiceMonitors: [SpiceMonitor] = []
     @State private var selectedMonitorID: String?
     @State private var selectMonitorAction: ((Int, Int) -> Void)?
@@ -208,6 +210,7 @@ struct ContentView: View {
                 configuration: console,
                 clipboardEnabled: clipboardSharing,
                 audioEnabled: true,
+                fullscreenRequest: fullscreenRequest,
                 onDisplayFailure: { await store.backgroundPoll() }
             ) { monitors, selected, selector in
                 spiceMonitors = monitors
@@ -215,6 +218,7 @@ struct ContentView: View {
                 selectMonitorAction = selector
             }
             .navigationTitle(vm.name)
+            .onPreferenceChange(ConsoleDisplayReady.self) { displayReady = $0 }
         } else if let vm = store.selectedMachine {
             VMDetailsView(store: store, vm: vm)
                 .navigationTitle(vm.name)
@@ -353,6 +357,12 @@ struct ContentView: View {
                     Label(vm.paused ? "Resume" : "Pause", systemImage: vm.paused ? "play.fill" : "pause.fill")
                 }
                 .help(vm.paused ? "Resume the virtual machine" : "Pause the virtual machine")
+
+                Button { fullscreenRequest += 1 } label: {
+                    Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+                .disabled(!displayReady)
+                .help("Full Screen")
 
                 // UTM Keyboard Shortcuts Menu
                 Menu {

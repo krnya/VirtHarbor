@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Release mouse: ⌃ + ⌥" : {
+      "localizations" : {
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Освободить мышь: ⌃ + ⌥" } }
+      }
+    },
+    "Exit Full Screen" : {
+      "localizations" : {
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти из полного экрана" } }
+      }
+    },
+    "Click the VM display to capture the mouse" : {
+      "localizations" : {
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Щёлкните по экрану ВМ, чтобы захватить мышь" } }
+      }
+    },
+    "Full Screen" : {
+      "localizations" : {
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "На весь экран" } }
+      }
+    },
     "" : {
       "shouldTranslate" : false
     },
