@@ -21,9 +21,9 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти из полного экрана" } }
       }
     },
-    "Click the VM display to capture the mouse" : {
+    "Capture Mouse" : {
       "localizations" : {
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Щёлкните по экрану ВМ, чтобы захватить мышь" } }
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Захватить мышь" } }
       }
     },
     "Full Screen" : {

@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var searchText = ""
     @State private var clipboardSharing = true
     @State private var fullscreenRequest = 0
+    @State private var captureRequest = 0
     @State private var displayReady = false
     @State private var spiceMonitors: [SpiceMonitor] = []
     @State private var selectedMonitorID: String?
@@ -211,6 +212,7 @@ struct ContentView: View {
                 clipboardEnabled: clipboardSharing,
                 audioEnabled: true,
                 fullscreenRequest: fullscreenRequest,
+                captureRequest: captureRequest,
                 onDisplayFailure: { await store.backgroundPoll() }
             ) { monitors, selected, selector in
                 spiceMonitors = monitors
@@ -389,6 +391,10 @@ struct ContentView: View {
                             }
                         }
                     }
+                    Divider()
+                    Toggle(isOn: $clipboardSharing) {
+                        Label("Clipboard", systemImage: "clipboard")
+                    }
                 } label: {
                     Label("Keyboard", systemImage: "keyboard")
                 }
@@ -428,16 +434,11 @@ struct ContentView: View {
                     .help("Manage disk images")
                 }
 
-                // Clipboard Sharing Toggle
-                Button {
-                    clipboardSharing.toggle()
-                } label: {
-                    Label(
-                        "Clipboard",
-                        systemImage: clipboardSharing ? "doc.on.clipboard.fill" : "doc.on.clipboard"
-                    )
+                Button { captureRequest += 1 } label: {
+                    Label("Capture Mouse", systemImage: "cursorarrow")
                 }
-                .help(clipboardSharing ? "Clipboard sharing is on" : "Clipboard sharing is off")
+                .disabled(!displayReady)
+                .help("Capture Mouse")
 
                 // Multi-monitor picker (SPICE)
                 if spiceMonitors.count > 1 {

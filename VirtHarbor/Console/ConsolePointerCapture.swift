@@ -44,6 +44,18 @@ final class ConsolePointerCapture: NSObject {
         outsideMonitor = nil
     }
 
+    func capture() {
+        guard !isCaptured, let display, let window = display.window, window.isKeyWindow,
+              let primary = NSScreen.screens.first else { return }
+        let rect = window.convertToScreen(captureRect)
+        guard rect.width >= 2, rect.height >= 2 else { return }
+        window.makeFirstResponder(display)
+        guard CGWarpMouseCursorPosition(CGPoint(x: rect.midX, y: primary.frame.maxY - rect.midY)) == .success else { return }
+        isCaptured = true
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged,
+            .rightMouseDragged, .otherMouseDragged]) { [weak self] _ in self?.confinePointer() }
+    }
+
     private func handle(_ event: NSEvent) -> NSEvent? {
         guard let display, let window = display.window, window.isKeyWindow else { return event }
         if event.window !== window {
@@ -75,15 +87,6 @@ final class ConsolePointerCapture: NSObject {
             cursor?.set()
             // AppKit would otherwise restore its arrow after this local monitor runs.
             if event.type == .cursorUpdate, cursor != nil { return nil }
-        }
-        if !isCaptured {
-            if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
-               captureRect.contains(event.locationInWindow) {
-                isCaptured = true
-                outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged,
-                    .rightMouseDragged, .otherMouseDragged]) { [weak self] _ in self?.confinePointer() }
-            }
-            return event
         }
         confinePointer()
         return event

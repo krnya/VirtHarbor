@@ -42,7 +42,7 @@ struct ConsoleDisplayReady: PreferenceKey {
 }
 
 private func mouseHint(captured: Bool) -> String {
-    captured ? String(localized: "Release mouse: ⌃ + ⌥") : String(localized: "Click the VM display to capture the mouse")
+    captured ? String(localized: "Release mouse: ⌃ + ⌥") : ""
 }
 
 struct GuestConsole: View {
@@ -58,12 +58,14 @@ struct GuestConsole: View {
     @State private var attempt = 0
     @State private var mouseCaptured = false
     let fullscreenRequest: Int
+    let captureRequest: Int
 
     init(
         configuration: ConsoleConfiguration,
         clipboardEnabled: Bool = false,
         audioEnabled: Bool = false,
         fullscreenRequest: Int = 0,
+        captureRequest: Int = 0,
         onDisplayFailure: @escaping () async -> Void = {},
         onMonitorsChanged: (([SpiceMonitor], String?, @escaping (Int, Int) -> Void) -> Void)? = nil
     ) {
@@ -72,6 +74,7 @@ struct GuestConsole: View {
         self.clipboardEnabled = clipboardEnabled
         self.audioEnabled = audioEnabled
         self.fullscreenRequest = fullscreenRequest
+        self.captureRequest = captureRequest
         self.onMonitorsChanged = onMonitorsChanged
     }
 
@@ -109,7 +112,8 @@ struct GuestConsole: View {
                 .padding()
             } else if let screen = kind == .vnc ? vnc.framebufferView : spice.displayView,
                       kind == .vnc ? vnc.status == .connected : spice.status == .connected {
-                Framebuffer(view: screen, fullscreenRequest: fullscreenRequest, captureChanged: { mouseCaptured = $0 })
+                Framebuffer(view: screen, fullscreenRequest: fullscreenRequest, captureRequest: captureRequest,
+                            captureChanged: { mouseCaptured = $0 })
                     .id(ObjectIdentifier(screen))
                     .navigationSubtitle(Text(verbatim: mouseHint(captured: mouseCaptured)))
                     .accessibilityHint(Text(verbatim: mouseHint(captured: mouseCaptured)))
@@ -161,11 +165,13 @@ struct GuestConsole: View {
 private struct Framebuffer: NSViewRepresentable {
     let view: NSView
     let fullscreenRequest: Int
+    let captureRequest: Int
     let captureChanged: (Bool) -> Void
 
     func makeNSView(context: Context) -> ConsoleHostView {
         let container = ConsoleHostView(content: view, captureChanged: captureChanged)
         container.lastRequest = fullscreenRequest
+        container.lastCaptureRequest = captureRequest
         container.setAccessibilityElement(true)
         container.setAccessibilityRole(.group)
         container.setAccessibilityLabel(String(localized: "Virtual Machine Display"))
@@ -175,6 +181,10 @@ private struct Framebuffer: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: ConsoleHostView, context: Context) {
+        if nsView.lastCaptureRequest != captureRequest {
+            nsView.lastCaptureRequest = captureRequest
+            DispatchQueue.main.async { [weak nsView] in nsView?.captureMouse() }
+        }
         if nsView.lastRequest != fullscreenRequest {
             nsView.lastRequest = fullscreenRequest
             nsView.openFullscreen()
@@ -195,6 +205,9 @@ private final class ConsoleHostView: NSView, NSWindowDelegate {
     private var showingIntro = false
     private var introTask: Task<Void, Never>?
     var lastRequest = 0
+    var lastCaptureRequest = 0
+
+    @objc func captureMouse() { pointer.capture() }
 
     init(content: NSView, captureChanged: @escaping (Bool) -> Void) {
         self.content = content
@@ -204,7 +217,8 @@ private final class ConsoleHostView: NSView, NSWindowDelegate {
         content.autoresizingMask = [.width, .height]
         addSubview(content)
         pointer.captureChanged = { [weak self] captured in
-            self?.fullscreenHint?.stringValue = mouseHint(captured: captured)
+            self?.fullscreenHint?.isHidden = !captured
+            if captured { self?.fullscreenControls?.isHidden = false }
             captureChanged(captured)
         }
         pointer.start()
@@ -246,11 +260,16 @@ private final class ConsoleHostView: NSView, NSWindowDelegate {
     }
 
     private func installFullscreenControls(in surface: NSView) {
-        let hint = NSTextField(labelWithString: mouseHint(captured: pointer.isCaptured))
+        let hint = NSTextField(labelWithString: mouseHint(captured: true))
+        hint.isHidden = !pointer.isCaptured
         fullscreenHint = hint
+        let captureTitle = String(localized: "Capture Mouse")
+        let capture = NSButton(image: NSImage(systemSymbolName: "cursorarrow", accessibilityDescription: captureTitle)!,
+                               target: self, action: #selector(captureMouse))
+        capture.toolTip = captureTitle
         let exit = NSButton(title: String(localized: "Exit Full Screen"), target: self, action: #selector(exitFullscreen))
         exit.toolTip = "⌃⌘F"
-        let bar = NSStackView(views: [hint, exit])
+        let bar = NSStackView(views: [hint, capture, exit])
         bar.orientation = .horizontal
         bar.spacing = 12
         bar.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 8)
