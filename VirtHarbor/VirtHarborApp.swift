@@ -11,6 +11,20 @@ struct VirtHarborApp: App {
         .defaultSize(width: 1040, height: 660)
         .windowToolbarStyle(.unified)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About VirtHarbor") {
+                    var options: [NSApplication.AboutPanelOptionKey: Any] = [:]
+                    if let url = Bundle.main.url(forResource: "BuildInfo", withExtension: "plist"),
+                       let data = try? Data(contentsOf: url),
+                       let info = try? PropertyListDecoder().decode(BuildInfo.self, from: data) {
+                        options[.applicationVersion] = "\(info.version) (\(info.configuration))"
+                        options[.version] = ""
+                        let details = String(localized: "Commit: \(info.commit)\nBuilt: \(info.built)")
+                        options[.credits] = NSAttributedString(string: details)
+                    }
+                    NSApp.orderFrontStandardAboutPanel(options: options)
+                }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Virtual Machine…") {
                     store.showWizard = true
@@ -69,4 +83,11 @@ struct VirtHarborApp: App {
             HostPreferencesView(store: store)
         }
     }
+}
+
+private struct BuildInfo: Decodable {
+    let version: String
+    let commit: String
+    let built: String
+    let configuration: String
 }

@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "About VirtHarbor" : {
+      "localizations" : {
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "О программе VirtHarbor" } }
+      }
+    },
+    "Commit: %@\nBuilt: %@" : {
+      "localizations" : {
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Коммит: %1$@\nДата сборки: %2$@" } }
+      }
+    },
     "Release mouse: ⌃ + ⌥" : {
       "localizations" : {
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Освободить мышь: ⌃ + ⌥" } }
