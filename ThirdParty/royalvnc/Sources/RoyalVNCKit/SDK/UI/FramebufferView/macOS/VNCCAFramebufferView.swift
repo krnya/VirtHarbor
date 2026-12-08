@@ -34,7 +34,7 @@ public final class VNCCAFramebufferView: NSView, VNCFramebufferView {
     @objc
 	public var currentCursor: NSCursor {
 		didSet {
-			resetCursorRects()
+			window?.invalidateCursorRects(for: self)
 		}
 	}
 	
@@ -50,21 +50,8 @@ public final class VNCCAFramebufferView: NSView, VNCFramebufferView {
 			return 1
 		}
 		
-		let targetAspectRatio = containerBounds.width / containerBounds.height
-		let fbAspectRatio = fbSize.width / fbSize.height
-		
-		let ratio: CGFloat
-		
-		if fbAspectRatio >= targetAspectRatio {
-			ratio = containerBounds.width / framebufferSize.width
-		} else {
-			ratio = containerBounds.height / framebufferSize.height
-		}
-		
-		// Only allow downscaling, no upscaling
-		guard ratio < 1 else { return 1 }
-		
-		return ratio
+		let fit = min(containerBounds.width / fbSize.width, containerBounds.height / fbSize.height)
+		return settings.isScalingEnabled ? fit : min(1, fit)
 	}
 	
     @objc
@@ -209,7 +196,7 @@ public final class VNCCAFramebufferView: NSView, VNCFramebufferView {
 	public override func resetCursorRects() {
 		discardCursorRects()
 		
-		addCursorRect(visibleRect, cursor: currentCursor)
+		addCursorRect(contentRect.intersection(visibleRect), cursor: currentCursor)
 	}
 	
 	public override var frame: NSRect {
@@ -547,13 +534,7 @@ private extension VNCCAFramebufferView {
             return
         }
         
-        if frameSizeExceedsFramebufferSize(size) {
-            // Don't allow upscaling
-            layer.contentsGravity = .center
-        } else {
-            // Allow downscaling
-            layer.contentsGravity = .resizeAspect
-        }
+        layer.contentsGravity = .resizeAspect
     }
     
     func registerHotKeys() {

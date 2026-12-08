@@ -66,31 +66,18 @@ public final class SpiceDisplayView: NSView {
         layer.backgroundColor = NSColor.black.cgColor
         layer.isOpaque = true
         layer.masksToBounds = true
-        if let window {
-            let scale = window.screen?.backingScaleFactor ?? window.backingScaleFactor
-            layer.contentsScale = scale
-        }
+        layer.contentsScale = 1
         guard fbWidth > 0, fbHeight > 0, bounds.width > 0, bounds.height > 0 else {
             layer.contents = nil
             return
         }
-        // Fill the screen (aspect-preserved) in fullscreen; otherwise only ever
-        // downscale, so a windowed console stays crisp at 1:1.
-        let size = bounds.size
-        let fullscreen = window?.styleMask.contains(.fullScreen) ?? false
-        if fullscreen {
-            layer.contentsGravity = .resizeAspect
-        } else if size.width >= CGFloat(fbWidth), size.height >= CGFloat(fbHeight) {
-            layer.contentsGravity = .center
-        } else {
-            layer.contentsGravity = .resizeAspect
-        }
+        layer.contentsGravity = .resizeAspect
         layer.contents = bridge?.makeImage()
     }
 
     /// Aspect-fit rect for the framebuffer within the current bounds (letterboxed).
-    private var imageRect: CGRect {
-        guard fbWidth > 0, fbHeight > 0, bounds.width > 0, bounds.height > 0 else { return bounds }
+    var imageRect: CGRect {
+        guard fbWidth > 0, fbHeight > 0, bounds.width > 0, bounds.height > 0 else { return .zero }
         let scale = min(bounds.width / CGFloat(fbWidth), bounds.height / CGFloat(fbHeight))
         let w = CGFloat(fbWidth) * scale, h = CGFloat(fbHeight) * scale
         return CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
@@ -210,6 +197,7 @@ public final class SpiceDisplayView: NSView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         if let window {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(focusLost),

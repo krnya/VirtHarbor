@@ -4,6 +4,15 @@ import Testing
 @testable import VirtHarbor
 
 struct ConsoleTests {
+    @MainActor @Test
+    func spiceInputRectMatchesAspectFitAtBothZoomLevels() {
+        let view = SpiceDisplayView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        view.primaryChanged(width: 320, height: 200)
+        #expect(view.imageRect == CGRect(x: 0, y: 50, width: 800, height: 500))
+        view.primaryChanged(width: 1600, height: 1000)
+        #expect(view.imageRect == CGRect(x: 0, y: 50, width: 800, height: 500))
+    }
+
     @MainActor
     @Test(arguments: ["shut off", "shutoff"])
     func shutdownReturnsOpenConsoleToMachineDetails(stoppedState: String) {
