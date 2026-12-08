@@ -14,6 +14,7 @@ from xml.dom import minidom
 from xml.etree import ElementTree as ET
 
 POOL = "default"
+DEFAULT_POOL_PATH = "/var/lib/libvirt/images"
 ICON_NAMESPACE = "urn:virtharbor:icon"
 UNITS = {
     "bytes": 1, "b": 1,
@@ -44,8 +45,47 @@ def vir(*args, data=None, check=True):
     return result.stdout.decode(errors="replace").strip()
 
 
-def tag(parent, name, **attrs):
-    return ET.SubElement(parent, name, attrs)
+def find_storage_pool():
+    names = vir("pool-list", "--all", "--name").splitlines()
+    if POOL in names:
+        return POOL
+    for name in names:
+        pool = ET.fromstring(vir("pool-dumpxml", name))
+        path = pool.findtext("target/path")
+        if (pool.get("type") in ("dir", "fs", "netfs") and path
+                and os.path.realpath(path) == os.path.realpath(DEFAULT_POOL_PATH)):
+            return name
+    return None
+
+
+def ensure_storage_pool():
+    name = find_storage_pool()
+    if name is None:
+        try:
+            vir("pool-define-as", POOL, "dir", "--target", DEFAULT_POOL_PATH)
+        except ValueError:
+            # Another client may have defined the pool since the list query.
+            name = find_storage_pool()
+            if name is None:
+                raise
+        else:
+            name = POOL
+            vir("pool-autostart", name)
+
+    if name not in vir("pool-list", "--name").splitlines():
+        pool = ET.fromstring(vir("pool-dumpxml", name))
+        build = (pool.get("type") == "dir" and pool.findtext("target/path") == DEFAULT_POOL_PATH
+                 and not os.path.isdir(DEFAULT_POOL_PATH))
+        try:
+            vir("pool-start", name, *(["--build"] if build else []))
+        except ValueError:
+            if name not in vir("pool-list", "--name").splitlines():
+                raise
+    return name
+
+
+def tag(parent, element_name, **attrs):
+    return ET.SubElement(parent, element_name, attrs)
 
 
 def parse_memory_mib(root):
@@ -371,8 +411,11 @@ def endpoint(name):
 
 
 def list_isos():
-    vir("pool-refresh", POOL, check=False)
-    raw = vir("vol-list", POOL, "--details", check=False)
+    pool = find_storage_pool()
+    if pool is None:
+        return []
+    vir("pool-refresh", pool, check=False)
+    raw = vir("vol-list", pool, "--details", check=False)
     items = []
     for line in raw.splitlines()[2:]:
         line = line.strip()
@@ -385,6 +428,7 @@ def list_isos():
 
 
 def upload_iso_volume(filename, image_size):
+    pool = ensure_storage_pool()
     safe = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(filename)) or "image.iso"
     if not safe.lower().endswith(".iso"):
         safe += ".iso"
@@ -395,13 +439,24 @@ def upload_iso_volume(filename, image_size):
         size = staging.tell()
         if not size or size != int(image_size):
             raise HostError("incompleteUpload")
-        vir("vol-create-as", POOL, vol_name, str(size), "--format", "raw")
+        vir("vol-create-as", pool, vol_name, str(size), "--format", "raw")
         try:
-            vir("vol-upload", vol_name, staging.name, "--pool", POOL)
+            vir("vol-upload", vol_name, staging.name, "--pool", pool)
         except Exception:
-            vir("vol-delete", vol_name, "--pool", POOL, check=False)
+            vir("vol-delete", vol_name, "--pool", pool, check=False)
             raise
     return vol_name
+
+
+def set_volume_source(device, pool, volume):
+    # File paths let virt-aa-helper include the images in the guest profile.
+    info = ET.fromstring(vir("vol-dumpxml", volume, "--pool", pool))
+    path = info.findtext("target/path")
+    if info.get("type") == "file" and path and os.path.isabs(path):
+        device.set("type", "file")
+        tag(device, "source", file=path)
+    else:
+        tag(device, "source", pool=pool, volume=volume)
 
 
 def create(spec):
@@ -417,8 +472,8 @@ def create(spec):
     volumes = []
     disk = key + ".qcow2"
     iso_vol = None
-    vir("pool-dumpxml", POOL)
     vir("net-dumpxml", "default")
+    pool = ensure_storage_pool()
     try:
         img_bytes = int(image_size)
         if img_bytes > 0:
@@ -429,14 +484,14 @@ def create(spec):
                 size = staging.tell()
                 if not size or size != img_bytes:
                     raise HostError("incompleteUpload")
-                vir("vol-create-as", POOL, iso_name, str(size), "--format", "raw")
+                vir("vol-create-as", pool, iso_name, str(size), "--format", "raw")
                 volumes.append(iso_name)
-                vir("vol-upload", iso_name, staging.name, "--pool", POOL)
+                vir("vol-upload", iso_name, staging.name, "--pool", pool)
             iso_vol = iso_name
         elif existing_iso:
             iso_vol = existing_iso
 
-        vir("vol-create-as", POOL, disk, capacity + "GiB", "--format", "qcow2")
+        vir("vol-create-as", pool, disk, capacity + "GiB", "--format", "qcow2")
         volumes.append(disk)
         caps = ET.fromstring(vir("domcapabilities", "--virttype", "kvm"))
         arch = caps.findtext("arch") or "x86_64"
@@ -476,7 +531,7 @@ def create(spec):
         disk_dev = "sda" if disk_bus == "sata" else "vda"
         drive = tag(devices, "disk", type="volume", device="disk")
         ET.SubElement(drive, "driver", name="qemu", type="qcow2")
-        tag(drive, "source", pool=POOL, volume=disk)
+        set_volume_source(drive, pool, disk)
         tag(drive, "target", dev=disk_dev, bus=disk_bus)
 
         # CD/DVD drive (always present so user can mount/eject ISOs anytime like UTM)
@@ -485,7 +540,7 @@ def create(spec):
         cd = tag(devices, "disk", type="volume" if iso_vol else "file", device="cdrom")
         ET.SubElement(cd, "driver", name="qemu", type="raw")
         if iso_vol:
-            tag(cd, "source", pool=POOL, volume=iso_vol)
+            set_volume_source(cd, pool, iso_vol)
         tag(cd, "target", dev=cd_dev, bus=cd_bus)
         tag(cd, "readonly")
 
@@ -512,7 +567,7 @@ def create(spec):
         failures = []
         for volume in reversed(volumes):
             try:
-                vir("vol-delete", volume, "--pool", POOL)
+                vir("vol-delete", volume, "--pool", pool)
             except Exception as error:
                 failures.append(f"{volume}: {error}")
         if failures:
@@ -607,7 +662,7 @@ def cdrom_change(ident, target, source_path=None):
     else:
         # Resolve pool volume name to absolute path if needed
         if not source_path.startswith("/"):
-            source_path = vir("vol-path", source_path, "--pool", POOL)
+            source_path = vir("vol-path", source_path, "--pool", ensure_storage_pool())
         vir("change-media", ident, target, source_path, "--insert", "--force", *flags)
 
 
@@ -625,14 +680,15 @@ def disk_add(ident, size_gib, bus="virtio"):
             break
     if not chosen:
         raise HostError("noFreeDiskSlot")
+    pool = ensure_storage_pool()
     vol_name = f"{ident}-{chosen}-{uuid.uuid4().hex[:6]}.qcow2"
-    vir("vol-create-as", POOL, vol_name, f"{int(size_gib)}GiB", "--format", "qcow2")
+    vir("vol-create-as", pool, vol_name, f"{int(size_gib)}GiB", "--format", "qcow2")
     try:
-        vol_path = vir("vol-path", vol_name, "--pool", POOL)
+        vol_path = vir("vol-path", vol_name, "--pool", pool)
         vir("attach-disk", ident, vol_path, chosen, "--driver", "qemu", "--subdriver", "qcow2",
             "--targetbus", bus, "--persistent")
     except Exception:
-        vir("vol-delete", vol_name, "--pool", POOL, check=False)
+        vir("vol-delete", vol_name, "--pool", pool, check=False)
         raise
 
 

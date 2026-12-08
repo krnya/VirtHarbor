@@ -404,13 +404,11 @@ struct VMWizardView: View {
     }
 
     private func suggestedName() -> String {
-        if let iso = localISO?.deletingPathExtension().lastPathComponent, !iso.isEmpty {
-            return iso
-        }
-        if let hostISO = selectedHostISO?.replacingOccurrences(of: ".iso", with: "", options: .caseInsensitive), !hostISO.isEmpty {
-            return hostISO
-        }
-        return osHint.title
+        let source = localISO?.lastPathComponent ?? selectedHostISO
+        let base = source.map { ($0 as NSString).deletingPathExtension } ?? osHint.title
+        let name = base.replacingOccurrences(of: "[^A-Za-z0-9._-]+", with: "-", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".-"))
+        return name.isEmpty ? "VM" : name
     }
 
     private func submit() {

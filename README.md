@@ -20,7 +20,7 @@ VirtHarbor requires macOS 14 or later. Open the disk image and drag `VirtHarbor.
 
 ## Connect to a host
 
-The host needs QEMU/KVM, libvirt with the `qemu:///system` connection, `virsh`, and Python 3. Use an SSH account with key-based authentication and permission to manage libvirt. VM creation uses the `default` libvirt network and storage pool. Guest consoles require SSH port forwarding, and cloning requires `virt-clone` on the host.
+The host needs QEMU/KVM, libvirt with the `qemu:///system` connection, `virsh`, and Python 3. Use an SSH account with key-based authentication and permission to manage libvirt. VM creation uses the `default` libvirt network. For storage, VirtHarbor uses the `default` pool or an existing file-based pool targeting `/var/lib/libvirt/images`. It starts the selected pool when allocating storage. If neither exists, it defines a directory pool named `default` at that path and enables autostart. Guest consoles require SSH port forwarding, and cloning requires `virt-clone` on the host.
 
 Verify SSH access and the VM inventory from your Mac, substituting your SSH host or alias for `kvm-host`.
 
